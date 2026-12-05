@@ -28,21 +28,30 @@
   .sub{margin:0;color:var(--muted);min-height:1.4rem}
   .controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:center;width:100%}
   label{display:flex;align-items:center;gap:10px}
+  select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--ring);border-radius:8px;padding:8px}
   input[type=range]{width:200px;accent-color:var(--sam)}
   output{min-width:3ch;text-align:right}
   button{font:inherit;font-weight:600;padding:10px 26px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
-  button:focus-visible,input:focus-visible{outline:3px solid var(--tali);outline-offset:3px}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--tali);outline-offset:3px}
   .t{font-size:11px;fill:var(--muted)} .num{font-size:13px;fill:var(--ink)}
   .mark{font-size:15px;font-weight:600}
 </style>
 </head>
 <body>
 <main>
-  <h1>Ektaal on a clock</h1>
+  <h1 id="title">Ektaal on a clock</h1>
   <svg id="clock" viewBox="0 0 400 400" role="img" aria-label="Twelve-beat Ektaal cycle on a clock face"></svg>
   <p class="bol" id="bol" aria-live="off">&nbsp;</p>
   <p class="sub" id="sub">Press Start to hear the theka.</p>
   <div class="controls">
+    <label for="taal">Taal
+      <select id="taal" aria-label="Choose a taal">
+        <option value="ektal">Ektaal (12 beats)</option>
+        <option value="teentaal">Teentaal (16 beats)</option>
+        <option value="dadra">Dadra (6 beats)</option>
+        <option value="keherwa">Keherwa (8 beats)</option>
+      </select>
+    </label>
     <label>Tempo
       <input id="bpm" type="range" min="30" max="240" value="90" aria-label="Tempo in beats per minute">
       <output id="bpmOut">90</output> bpm
@@ -51,78 +60,122 @@
   </div>
 </main>
 <script>
-// Ektaal: 12 beats, 6 vibhags of 2. Sam=X, khali=0, tali=2,3,4.
-const BEATS = [
-  {bol:"Dhin",     m:"X"}, {bol:"Dhin",     m:""},
-  {bol:"DhaGe",    m:"0"}, {bol:"TiRaKiTa", m:""},
-  {bol:"Tu",       m:"2"}, {bol:"Na",       m:""},
-  {bol:"Kat",      m:"0"}, {bol:"Ta",       m:""},
-  {bol:"DhaGe",    m:"3"}, {bol:"TiRaKiTa", m:""},
-  {bol:"Dhin",     m:"4"}, {bol:"Na",       m:""}
-];
+const TAALS = {
+  ektal: {
+    name: "Ektaal",
+    groups: [2, 2, 2, 2, 2, 2],
+    beats: [
+      {bol:"Dhin",m:"X"},{bol:"Dhin",m:""},
+      {bol:"DhaGe",m:"0"},{bol:"TiRaKiTa",m:""},
+      {bol:"Tu",m:"2"},{bol:"Na",m:""},
+      {bol:"Kat",m:"0"},{bol:"Ta",m:""},
+      {bol:"DhaGe",m:"3"},{bol:"TiRaKiTa",m:""},
+      {bol:"Dhin",m:"4"},{bol:"Na",m:""}
+    ]
+  },
+  teentaal: {
+    name: "Teentaal",
+    groups: [4, 4, 4, 4],
+    beats: [
+      {bol:"Dha",m:"X"},{bol:"Dhin",m:""},{bol:"Dhin",m:""},{bol:"Dha",m:""},
+      {bol:"Dha",m:"2"},{bol:"Dhin",m:""},{bol:"Dhin",m:""},{bol:"Dha",m:""},
+      {bol:"Dha",m:"0"},{bol:"Tin",m:""},{bol:"Tin",m:""},{bol:"Ta",m:""},
+      {bol:"Ta",m:"3"},{bol:"Dhin",m:""},{bol:"Dhin",m:""},{bol:"Dha",m:""}
+    ]
+  },
+  dadra: {
+    name: "Dadra",
+    groups: [3, 3],
+    beats: [
+      {bol:"Dha",m:"X"},{bol:"Dhi",m:""},{bol:"Na",m:""},
+      {bol:"Dha",m:"0"},{bol:"Tu",m:""},{bol:"Na",m:""}
+    ]
+  },
+  keherwa: {
+    name: "Keherwa",
+    groups: [4, 4],
+    beats: [
+      {bol:"Dha",m:"X"},{bol:"Ge",m:""},{bol:"Na",m:""},{bol:"Ti",m:""},
+      {bol:"Na",m:"0"},{bol:"Ka",m:""},{bol:"Dhi",m:""},{bol:"Na",m:""}
+    ]
+  }
+};
 const NS = "http://www.w3.org/2000/svg", C = 200;
 const svg = document.getElementById("clock");
+const title = document.getElementById("title");
+const taalEl = document.getElementById("taal");
 const el = (n, a, p = svg) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
-const pt = (i, r) => { const a = (i / 12) * 2 * Math.PI - Math.PI / 2; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+const pt = (i, r, count) => { const a = (i / count) * 2 * Math.PI - Math.PI / 2; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
 const kind = m => m === "X" ? "sam" : m === "0" ? "khali" : m ? "tali" : "";
+let currentTaal = TAALS[taalEl.value], dots = [], hand;
 
-el("circle", {cx: C, cy: C, r: 150, fill: "none", stroke: "var(--ring)", "stroke-width": 2});
-// vibhag dividers sit between beats 2|3, 4|5, ...
-for (let v = 0; v < 6; v++) {
-  const [x1, y1] = pt(v * 2 - 0.5, 104), [x2, y2] = pt(v * 2 - 0.5, 164);
-  el("line", {x1, y1, x2, y2, stroke: "var(--ring)", "stroke-width": 1.5});
-}
-const dots = BEATS.map((b, i) => {
-  const [x, y] = pt(i, 150), k = kind(b.m);
-  const d = el("circle", {cx: x, cy: y, r: k ? 9 : 6, fill: "var(--bg)",
-    stroke: k ? `var(--${k})` : "var(--muted)", "stroke-width": 3});
-  const [nx, ny] = pt(i, 128);
-  const n = el("text", {x: nx, y: ny + 4, "text-anchor": "middle", class: "num"}); n.textContent = i + 1;
-  const [tx, ty] = pt(i, 108);
-  const t = el("text", {x: tx, y: ty + 4, "text-anchor": "middle", class: "t"}); t.textContent = b.bol;
-  if (b.m) {
-    const [mx, my] = pt(i, 178);
-    const m = el("text", {x: mx, y: my + 5, "text-anchor": "middle", class: "mark", fill: `var(--${k})`}); m.textContent = b.m;
+function renderClock() {
+  const beats = currentTaal.beats, count = beats.length;
+  svg.replaceChildren();
+  svg.setAttribute("aria-label", `${count}-beat ${currentTaal.name} cycle on a clock face`);
+  el("circle", {cx:C,cy:C,r:150,fill:"none",stroke:"var(--ring)","stroke-width":2});
+  let boundary = 0;
+  for (const groupSize of currentTaal.groups) {
+    boundary += groupSize;
+    const [x1,y1] = pt(boundary - 0.5,104,count), [x2,y2] = pt(boundary - 0.5,164,count);
+    el("line", {x1,y1,x2,y2,stroke:"var(--ring)","stroke-width":1.5});
   }
-  return d;
-});
-const hand = el("line", {x1: C, y1: C, x2: C, y2: 62, stroke: "var(--hand)", "stroke-width": 3, "stroke-linecap": "round"});
-el("circle", {cx: C, cy: C, r: 6, fill: "var(--hand)"});
+  dots = beats.map((beat,i) => {
+    const [x,y] = pt(i,150,count), k = kind(beat.m);
+    const dot = el("circle", {cx:x,cy:y,r:k?9:6,fill:"var(--bg)",stroke:k?`var(--${k})`:"var(--muted)","stroke-width":3});
+    const [nx,ny] = pt(i,128,count);
+    const number = el("text", {x:nx,y:ny+4,"text-anchor":"middle",class:"num"}); number.textContent = i + 1;
+    const [tx,ty] = pt(i,108,count);
+    const label = el("text", {x:tx,y:ty+4,"text-anchor":"middle",class:"t"});
+    label.style.fontSize = count >= 16 ? "10px" : "11px";
+    label.textContent = beat.bol;
+    if (beat.m) {
+      const [mx,my] = pt(i,178,count);
+      const mark = el("text", {x:mx,y:my+5,"text-anchor":"middle",class:"mark",fill:`var(--${k})`}); mark.textContent = beat.m;
+    }
+    return dot;
+  });
+  hand = el("line", {x1:C,y1:C,x2:C,y2:62,stroke:"var(--hand)","stroke-width":3,"stroke-linecap":"round"});
+  el("circle", {cx:C,cy:C,r:6,fill:"var(--hand)"});
+  title.textContent = `${currentTaal.name} on a clock`;
+  document.title = `${currentTaal.name} on a clock`;
+}
 
 // ---- audio: look-ahead scheduler, so timing doesn't drift like setInterval ----
 let ctx, timer, running = false, next = 0, idx = 0;
-const queue = [];                       // {t, dur, i} for drawing
+const queue = [];
 const bpmEl = document.getElementById("bpm"), bpmOut = document.getElementById("bpmOut");
 const btn = document.getElementById("go"), bolEl = document.getElementById("bol"), sub = document.getElementById("sub");
 
-function click(t, m, i) {
+function click(t, m) {
   const o = ctx.createOscillator(), g = ctx.createGain();
   const k = kind(m);
   o.frequency.value = k === "sam" ? 1500 : k === "tali" ? 1000 : k === "khali" ? 600 : 800;
   const v = k === "sam" ? 0.9 : k ? 0.6 : 0.25;
-  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.08);
+  g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.06);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t+0.08);
 }
 function schedule() {
+  const beats = currentTaal.beats;
   while (next < ctx.currentTime + 0.1) {
     const dur = 60 / bpmEl.value;
-    click(next, BEATS[idx].m, idx);
-    queue.push({t: next, dur, i: idx});
-    next += dur; idx = (idx + 1) % 12;
+    click(next,beats[idx].m);
+    queue.push({t:next,dur,i:idx});
+    next += dur; idx = (idx + 1) % beats.length;
   }
 }
 function draw() {
   if (!running) return;
   const now = ctx.currentTime;
   while (queue.length > 1 && queue[1].t <= now) queue.shift();
-  const q = queue[0];
+  const q = queue[0], beats = currentTaal.beats;
   if (q && q.t <= now) {
-    const pos = q.i + Math.min((now - q.t) / q.dur, 1);
-    hand.setAttribute("transform", `rotate(${pos * 30} ${C} ${C})`);
-    dots.forEach((d, j) => d.setAttribute("fill", j === q.i ? "var(--ink)" : "var(--bg)"));
-    bolEl.textContent = BEATS[q.i].bol;
-    const m = BEATS[q.i].m;
-    sub.textContent = `Beat ${q.i + 1}` + (m === "X" ? " · sam" : m === "0" ? " · khali" : m ? " · tali" : "");
+    const pos = q.i + Math.min((now-q.t)/q.dur,1);
+    hand.setAttribute("transform",`rotate(${pos*360/beats.length} ${C} ${C})`);
+    dots.forEach((dot,j) => dot.setAttribute("fill",j===q.i?"var(--ink)":"var(--bg)"));
+    bolEl.textContent = beats[q.i].bol;
+    const m = beats[q.i].m;
+    sub.textContent = `Beat ${q.i+1} of ${beats.length}` + (m==="X"?" · sam":m==="0"?" · khali":m?" · tali":"");
   }
   requestAnimationFrame(draw);
 }
@@ -130,18 +183,24 @@ function start() {
   ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
   ctx.resume();
   idx = 0; queue.length = 0; next = ctx.currentTime + 0.1; running = true;
-  schedule(); timer = setInterval(schedule, 25);
+  schedule(); timer = setInterval(schedule,25);
   btn.textContent = "Stop"; requestAnimationFrame(draw);
 }
 function stop() {
-  running = false; clearInterval(timer);
+  running = false; clearInterval(timer); queue.length = 0;
   btn.textContent = "Start";
-  dots.forEach(d => d.setAttribute("fill", "var(--bg)"));
+  dots.forEach(dot => dot.setAttribute("fill","var(--bg)"));
   hand.removeAttribute("transform"); bolEl.innerHTML = "&nbsp;"; sub.textContent = "Press Start to hear the theka.";
 }
+taalEl.addEventListener("change", () => {
+  if (running) stop();
+  currentTaal = TAALS[taalEl.value];
+  renderClock();
+});
 btn.addEventListener("click", () => running ? stop() : start());
 bpmEl.addEventListener("input", () => bpmOut.textContent = bpmEl.value);
 document.addEventListener("keydown", e => { if (e.code === "Space" && e.target === document.body) { e.preventDefault(); btn.click(); } });
+renderClock();
 </script>
 </body>
 </html>
