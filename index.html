@@ -48,6 +48,7 @@
       <select id="taal" aria-label="Choose a taal">
         <option value="ektal">Ektaal (12 beats)</option>
         <option value="teentaal">Teentaal (16 beats)</option>
+        <option value="jhaptaal">Jhaptaal (10 beats)</option>
         <option value="dadra">Dadra (6 beats)</option>
         <option value="keherwa">Keherwa (8 beats)</option>
       </select>
@@ -81,6 +82,16 @@ const TAALS = {
       {bol:"Dha",m:"2"},{bol:"Dhin",m:""},{bol:"Dhin",m:""},{bol:"Dha",m:""},
       {bol:"Dha",m:"0"},{bol:"Tin",m:""},{bol:"Tin",m:""},{bol:"Ta",m:""},
       {bol:"Ta",m:"3"},{bol:"Dhin",m:""},{bol:"Dhin",m:""},{bol:"Dha",m:""}
+    ]
+  },
+  jhaptaal: {
+    name: "Jhaptaal",
+    groups: [2, 3, 2, 3],
+    beats: [
+      {bol:"Dhi",m:"X"},{bol:"Na",m:""},
+      {bol:"Dhi",m:"2"},{bol:"Dhi",m:""},{bol:"Na",m:""},
+      {bol:"Ti",m:"0"},{bol:"Na",m:""},
+      {bol:"Dhi",m:"3"},{bol:"Dhi",m:""},{bol:"Na",m:""}
     ]
   },
   dadra: {
@@ -117,8 +128,10 @@ function renderClock() {
   let boundary = 0;
   for (const groupSize of currentTaal.groups) {
     boundary += groupSize;
-    const [x1,y1] = pt(boundary - 0.5,104,count), [x2,y2] = pt(boundary - 0.5,164,count);
-    el("line", {x1,y1,x2,y2,stroke:"var(--ring)","stroke-width":1.5});
+    if (boundary < count) {
+      const [x1,y1] = pt(boundary - 0.5,104,count), [x2,y2] = pt(boundary - 0.5,164,count);
+      el("line", {x1,y1,x2,y2,stroke:"var(--ring)","stroke-width":1.5});
+    }
   }
   dots = beats.map((beat,i) => {
     const [x,y] = pt(i,150,count), k = kind(beat.m);
@@ -141,7 +154,6 @@ function renderClock() {
   document.title = `${currentTaal.name} on a clock`;
 }
 
-// ---- audio: look-ahead scheduler, so timing doesn't drift like setInterval ----
 let ctx, timer, running = false, next = 0, idx = 0;
 const queue = [];
 const bpmEl = document.getElementById("bpm"), bpmOut = document.getElementById("bpmOut");
