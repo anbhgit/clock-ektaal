@@ -34,7 +34,7 @@
       <option value="keherwa">Keherwa (8 beats)</option>
     </select></label>
     <label for="sound">Sound<select id="sound" aria-label="Choose sound type">
-      <option value="bol">Spoken bols</option><option value="tone">Tone accents</option>
+      <option value="bol">Recorded bols</option><option value="tone">Tone accents</option>
     </select></label>
     <label>Tempo<select id="tempoPreset" aria-label="Choose tempo"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="60">60</option><option value="90">90</option><option value="120">120</option><option value="240">240</option></select>
       <input id="bpm" type="range" min="10" max="240" value="90"><output id="bpmOut">90</output> bpm
@@ -58,20 +58,21 @@ const pt=(i,r,count)=>{const a=i/count*2*Math.PI-Math.PI/2;return[C+r*Math.cos(a
 const el=(n,a,p=svg)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
 const BOL_FILES={Dhin:"Dhin.m4a",DhaGe:"DhaGe.m4a",TiRaKiTa:"TiRaKiTa.m4a",Tu:"Tu.m4a",Na:"Na.m4a",Kat:"Kat.m4a",Ta:"Ta.m4a",Dha:"DhaGe.m4a",Dhi:"Dhin.m4a",Ti:"Tu.m4a",Ge:"DhaGe.m4a",Ka:"Kat.m4a",Tin:"Tu.m4a"};
 const bolAudio={};
-for(const [bol,file] of Object.entries(BOL_FILES))if(!bolAudio[file])bolAudio[file]=new Audio(file);
-function playBol(bol){const file=BOL_FILES[bol];if(!file)return;const a=bolAudio[file];if(!a)return;a.pause();a.currentTime=0;a.play().catch(()=>{})}
+for(const file of new Set(Object.values(BOL_FILES))){const audio=new Audio(file);audio.preload="auto";bolAudio[file]=audio}
+function playBol(bol){const file=BOL_FILES[bol];if(!file)return;const audio=bolAudio[file];audio.pause();audio.currentTime=0;audio.play().catch(error=>console.warn(`Could not play ${file}`,error))}
+function stopBolAudio(){for(const audio of Object.values(bolAudio)){audio.pause();audio.currentTime=0}}
 function renderClock(){const beats=currentTaal.beats,count=beats.length;svg.replaceChildren();svg.setAttribute("aria-label",`${count}-beat ${currentTaal.name} cycle on a clock face`);el("circle",{cx:C,cy:C,r:150,fill:"none",stroke:"var(--ring)","stroke-width":2});let boundary=0;for(const size of currentTaal.groups){boundary+=size;if(boundary<count){const[x1,y1]=pt(boundary-.5,104,count),[x2,y2]=pt(boundary-.5,164,count);el("line",{x1,y1,x2,y2,stroke:"var(--ring)","stroke-width":1.5})}}dots=beats.map((b,i)=>{const[x,y]=pt(i,150,count),k=kind(b.m);const dot=el("circle",{cx:x,cy:y,r:k?9:6,fill:"var(--bg)",stroke:k?`var(--${k})`:"var(--muted)","stroke-width":3});const[nx,ny]=pt(i,128,count),n=el("text",{x:nx,y:ny+4,"text-anchor":"middle",class:"num"});n.textContent=i+1;const[tx,ty]=pt(i,108,count),t=el("text",{x:tx,y:ty+4,"text-anchor":"middle",class:"t"});t.style.fontSize=count>=16?"10px":"11px";t.textContent=b.bol;if(b.m){const[mx,my]=pt(i,178,count),m=el("text",{x:mx,y:my+5,"text-anchor":"middle",class:"mark",fill:`var(--${k})`});m.textContent=b.m}return dot});hand=el("line",{x1:C,y1:C,x2:C,y2:62,stroke:"var(--hand)","stroke-width":3,"stroke-linecap":"round"});el("circle",{cx:C,cy:C,r:6,fill:"var(--hand)"});title.textContent=`${currentTaal.name} on a clock`;document.title=`${currentTaal.name} on a clock`}
 let ctx,timer,running=false,next=0,idx=0;const queue=[];
 const bpmEl=document.getElementById("bpm"),bpmOut=document.getElementById("bpmOut"),tempoPreset=document.getElementById("tempoPreset"),btn=document.getElementById("go"),bolEl=document.getElementById("bol"),sub=document.getElementById("sub");
-function tone(t,m){const o=ctx.createOscillator(),g=ctx.createGain(),k=kind(m);o.frequency.value=k===\"sam\"?1500:k===\"tali\"?1000:k===\"khali\"?600:800;const v=k===\"sam\"?.9:k?.6:.25;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.06);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.08)}
-function schedule(){const beats=currentTaal.beats;while(next<ctx.currentTime+.1){const dur=60/bpmEl.value,i=idx;if(soundEl.value===\"tone\")tone(next,beats[i].m);queue.push({t:next,dur,i});next+=dur;idx=(idx+1)%beats.length}}
+function tone(t,m){const o=ctx.createOscillator(),g=ctx.createGain(),k=kind(m);o.frequency.value=k==="sam"?1500:k==="tali"?1000:k==="khali"?600:800;const v=k==="sam"?.9:k?.6:.25;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.06);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.08)}
+function schedule(){const beats=currentTaal.beats;while(next<ctx.currentTime+.1){const dur=60/bpmEl.value,i=idx;if(soundEl.value==="tone")tone(next,beats[i].m);queue.push({t:next,dur,i});next+=dur;idx=(idx+1)%beats.length}}
 let lastSpoken=-1;
-function draw(){if(!running)return;const now=ctx.currentTime;while(queue.length>1&&queue[1].t<=now)queue.shift();const q=queue[0],beats=currentTaal.beats;if(q&&q.t<=now){const pos=q.i+Math.min((now-q.t)/q.dur,1);hand.setAttribute("transform",`rotate(${pos*360/beats.length} ${C} ${C})`);dots.forEach((d,j)=>d.setAttribute("fill",j===q.i?"var(--ink)":"var(--bg)"));bolEl.textContent=beats[q.i].bol;if(lastSpoken!==q.i){lastSpoken=q.i;if(soundEl.value===\"bol\")playBol(beats[q.i].bol)}const m=beats[q.i].m;sub.textContent=`Beat ${q.i+1} of ${beats.length}`+(m===\"X\"?" · sam":m===\"0\"?" · khali":m?" · tali":"")}requestAnimationFrame(draw)}
-function start(){ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();idx=0;lastSpoken=-1;queue.length=0;next=ctx.currentTime+.1;running=true;schedule();timer=setInterval(schedule,25);btn.textContent="Stop";requestAnimationFrame(draw)}
-function stop(){running=false;clearInterval(timer);queue.length=0;btn.textContent="Start";dots.forEach(d=>d.setAttribute("fill","var(--bg)"));hand.removeAttribute("transform");bolEl.innerHTML="&nbsp;";sub.textContent="Press Start to hear the theka."}
+function draw(){if(!running)return;const now=ctx.currentTime;while(queue.length>1&&queue[1].t<=now)queue.shift();const q=queue[0],beats=currentTaal.beats;if(q&&q.t<=now){const pos=q.i+Math.min((now-q.t)/q.dur,1);hand.setAttribute("transform",`rotate(${pos*360/beats.length} ${C} ${C})`);dots.forEach((d,j)=>d.setAttribute("fill",j===q.i?"var(--ink)":"var(--bg)"));bolEl.textContent=beats[q.i].bol;if(lastSpoken!==q.i){lastSpoken=q.i;if(soundEl.value==="bol")playBol(beats[q.i].bol)}const m=beats[q.i].m;sub.textContent=`Beat ${q.i+1} of ${beats.length}`+(m==="X"?" · sam":m==="0"?" · khali":m?" · tali":"")}requestAnimationFrame(draw)}
+function start(){ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();stopBolAudio();idx=0;lastSpoken=-1;queue.length=0;next=ctx.currentTime+.1;running=true;schedule();timer=setInterval(schedule,25);btn.textContent="Stop";requestAnimationFrame(draw)}
+function stop(){running=false;clearInterval(timer);queue.length=0;stopBolAudio();btn.textContent="Start";dots.forEach(d=>d.setAttribute("fill","var(--bg)"));hand.removeAttribute("transform");bolEl.innerHTML="&nbsp;";sub.textContent="Press Start to hear the theka."}
 taalEl.addEventListener("change",()=>{if(running)stop();currentTaal=TAALS[taalEl.value];renderClock()});btn.addEventListener("click",()=>running?stop():start());
 function setTempo(value){bpmEl.value=String(value);bpmOut.textContent=String(value)}tempoPreset.addEventListener("change",()=>setTempo(tempoPreset.value));bpmEl.addEventListener("input",()=>{bpmOut.textContent=bpmEl.value;tempoPreset.value=["10","20","30","60","90","120","240"].includes(bpmEl.value)?bpmEl.value:""});
-document.addEventListener("keydown",e=>{if(e.code=== "Space"&&e.target===document.body){e.preventDefault();btn.click()}});renderClock();
+document.addEventListener("keydown",e=>{if(e.code==="Space"&&e.target===document.body){e.preventDefault();btn.click()}});renderClock();
 </script>
 </body>
 </html>
